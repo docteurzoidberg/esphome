@@ -5,17 +5,26 @@
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/wifi/wifi_component.h"
 #ifdef USE_WIFI
-namespace esphome {
-namespace wifi_signal {
+namespace esphome::wifi_signal {
 
-class WiFiSignalSensor : public sensor::Sensor, public PollingComponent {
+class WiFiSignalSensor final : public sensor::Sensor, public PollingComponent {
  public:
-  void update() override { this->publish_state(wifi::global_wifi_component->wifi_rssi()); }
+#ifdef USE_WIFI_CONNECT_STATE_LISTENERS
+  // Update RSSI on each connect and disconnect
+  void setup() override {
+    wifi::global_wifi_component->add_connect_state_callback([this](auto &&...) { this->update(); });
+  }
+#endif
+  void update() override {
+    int8_t rssi = wifi::global_wifi_component->wifi_rssi();
+    if (rssi != wifi::WIFI_RSSI_DISCONNECTED) {
+      this->publish_state(rssi);
+    }
+  }
   void dump_config() override;
 
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
 };
 
-}  // namespace wifi_signal
-}  // namespace esphome
+}  // namespace esphome::wifi_signal
 #endif

@@ -2,4 +2,6 @@ substitutions:
   tx_pin: GPIO12
   rx_pin: GPIO14
 
-<<: !include common.yaml
+packages:
+  uart: !include ../../test_build_components/common/uart/esp32-idf.yaml
+  gps: !include common.yaml

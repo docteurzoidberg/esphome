@@ -1,28 +1,23 @@
 #include "template_number.h"
 #include "esphome/core/log.h"
 
-namespace esphome {
-namespace template_ {
+namespace esphome::template_ {
 
-static const char *const TAG = "template.number";
+ESPHOME_LOG_TAG(TAG, "template.number");
 
 void TemplateNumber::setup() {
   if (this->f_.has_value())
     return;
 
-  float value;
-  if (!this->restore_value_) {
-    value = this->initial_value_;
-  } else {
-    this->pref_ = global_preferences->make_preference<float>(this->get_object_id_hash());
+  float value = this->initial_value_;
+#ifdef USE_TEMPLATE_NUMBER_PREFERENCES
+  if (this->restore_value_) {
+    this->pref_ = this->make_entity_preference<float>();
     if (!this->pref_.load(&value)) {
-      if (!std::isnan(this->initial_value_)) {
-        value = this->initial_value_;
-      } else {
-        value = this->traits.get_min_value();
-      }
+      value = !std::isnan(this->initial_value_) ? this->initial_value_ : this->traits.get_min_value();
     }
   }
+#endif
   this->publish_state(value);
 }
 
@@ -30,21 +25,24 @@ void TemplateNumber::update() {
   if (!this->f_.has_value())
     return;
 
-  auto val = (*this->f_)();
-  if (!val.has_value())
-    return;
-
-  this->publish_state(*val);
+  auto val = this->f_();
+  if (val.has_value()) {
+    this->publish_state(*val);
+  }
 }
 
 void TemplateNumber::control(float value) {
-  this->set_trigger_->trigger(value);
+#ifdef USE_TEMPLATE_NUMBER_SET_ACTION
+  this->set_action_(value);
+#endif
 
   if (this->optimistic_)
     this->publish_state(value);
 
+#ifdef USE_TEMPLATE_NUMBER_PREFERENCES
   if (this->restore_value_)
     this->pref_.save(&value);
+#endif
 }
 void TemplateNumber::dump_config() {
   LOG_NUMBER("", "Template Number", this);
@@ -52,5 +50,4 @@ void TemplateNumber::dump_config() {
   LOG_UPDATE_INTERVAL(this);
 }
 
-}  // namespace template_
-}  // namespace esphome
+}  // namespace esphome::template_

@@ -11,15 +11,19 @@
 
 using namespace esphome;
 
+namespace esphome {
+constinit const StringRef APP_NAME("livingroom", 10);
+constinit const StringRef APP_FRIENDLY_NAME("LivingRoom", 10);
+}  // namespace esphome
+
 void setup() {
-  App.pre_setup("livingroom", "LivingRoom", "comment", __DATE__ ", " __TIME__, false);
-  auto *log = new logger::Logger(115200, 512);  // NOLINT
+  App.pre_setup();
+  auto *log = new logger::Logger(115200);  // NOLINT
   log->pre_setup();
-  log->set_uart_selection(logger::UART_SELECTION_UART0);
-  App.register_component(log);
+  App.register_component_(log);
 
   auto *wifi = new wifi::WiFiComponent();  // NOLINT
-  App.register_component(wifi);
+  App.register_component_(wifi);
   wifi::WiFiAP ap;
   ap.set_ssid("Test SSID");
   ap.set_password("password1");
@@ -27,6 +31,7 @@ void setup() {
 
   auto *ota = new esphome::ESPHomeOTAComponent();  // NOLINT
   ota->set_port(8266);
+  App.register_component_(ota);
 
   App.setup();
 }

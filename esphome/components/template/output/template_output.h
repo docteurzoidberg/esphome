@@ -1,31 +1,28 @@
 #pragma once
 
-#include "esphome/core/automation.h"
 #include "esphome/components/output/binary_output.h"
 #include "esphome/components/output/float_output.h"
 
-namespace esphome {
-namespace template_ {
+namespace esphome::template_ {
 
-class TemplateBinaryOutput : public output::BinaryOutput {
+class TemplateBinaryOutput final : public output::BinaryOutput {
  public:
-  Trigger<bool> *get_trigger() const { return trigger_; }
+  void set_write_action(void (*callback)(const bool &)) { this->write_action_ = callback; }
 
  protected:
-  void write_state(bool state) override { this->trigger_->trigger(state); }
+  void write_state(bool state) override { this->write_action_(state); }
 
-  Trigger<bool> *trigger_ = new Trigger<bool>();
+  void (*write_action_)(const bool &){nullptr};
 };
 
-class TemplateFloatOutput : public output::FloatOutput {
+class TemplateFloatOutput final : public output::FloatOutput {
  public:
-  Trigger<float> *get_trigger() const { return trigger_; }
+  void set_write_action(void (*callback)(const float &)) { this->write_action_ = callback; }
 
  protected:
-  void write_state(float state) override { this->trigger_->trigger(state); }
+  void write_state(float state) override { this->write_action_(state); }
 
-  Trigger<float> *trigger_ = new Trigger<float>();
+  void (*write_action_)(const float &){nullptr};
 };
 
-}  // namespace template_
-}  // namespace esphome
+}  // namespace esphome::template_

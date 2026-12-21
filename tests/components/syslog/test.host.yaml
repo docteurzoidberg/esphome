@@ -1,4 +1,13 @@
-packages:
-  common: !include common.yaml
+udp:
+  - id: syslog_udp
+    addresses: ["239.0.60.53"]
 
-wifi: !remove
+time:
+  - platform: host
+
+syslog:
+  udp_id: syslog_udp
+  port: 514
+  strip: true
+  level: info
+  facility: 16

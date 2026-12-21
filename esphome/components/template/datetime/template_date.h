@@ -5,24 +5,26 @@
 #ifdef USE_DATETIME_DATE
 
 #include "esphome/components/datetime/date_entity.h"
-#include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 #include "esphome/core/time.h"
+#include "esphome/core/template_lambda.h"
+#include "esphome/components/template/set_action.h"
 
-namespace esphome {
-namespace template_ {
+namespace esphome::template_ {
 
-class TemplateDate : public datetime::DateEntity, public PollingComponent {
+class TemplateDate final : public datetime::DateEntity, public PollingComponent {
  public:
-  void set_template(std::function<optional<ESPTime>()> &&f) { this->f_ = f; }
+  template<typename F> void set_template(F &&f) { this->f_.set(std::forward<F>(f)); }
 
   void setup() override;
   void update() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::HARDWARE; }
 
-  Trigger<ESPTime> *get_set_trigger() const { return this->set_trigger_; }
+#ifdef USE_TEMPLATE_DATE_SET_ACTION
+  void set_set_action(SetAction<ESPTime>::Fn fn) { this->set_action_.set(fn); }
+#endif
   void set_optimistic(bool optimistic) { this->optimistic_ = optimistic; }
 
   void set_initial_value(ESPTime initial_value) { this->initial_value_ = initial_value; }
@@ -34,13 +36,16 @@ class TemplateDate : public datetime::DateEntity, public PollingComponent {
   bool optimistic_{false};
   ESPTime initial_value_{};
   bool restore_value_{false};
-  Trigger<ESPTime> *set_trigger_ = new Trigger<ESPTime>();
-  optional<std::function<optional<ESPTime>()>> f_;
+#ifdef USE_TEMPLATE_DATE_SET_ACTION
+  SetAction<ESPTime> set_action_;
+#endif
+  TemplateLambda<ESPTime> f_;
 
+#ifdef USE_TEMPLATE_DATE_PREFERENCES
   ESPPreferenceObject pref_;
+#endif
 };
 
-}  // namespace template_
-}  // namespace esphome
+}  // namespace esphome::template_
 
 #endif  // USE_DATETIME_DATE

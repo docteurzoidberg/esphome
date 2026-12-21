@@ -6,8 +6,7 @@
 #include "esphome/core/hal.h"
 #include "esphome/components/sensor/sensor.h"
 
-namespace esphome {
-namespace integration {
+namespace esphome::integration {
 
 enum IntegrationSensorTime {
   INTEGRATION_SENSOR_TIME_MILLISECOND = 0,
@@ -23,15 +22,17 @@ enum IntegrationMethod {
   INTEGRATION_METHOD_RIGHT,
 };
 
-class IntegrationSensor : public sensor::Sensor, public Component {
+class IntegrationSensor final : public sensor::Sensor, public Component {
+  SUB_SENSOR(source)
+
  public:
   void setup() override;
   void dump_config() override;
-  void set_sensor(Sensor *sensor) { sensor_ = sensor; }
   void set_time(IntegrationSensorTime time) { time_ = time; }
   void set_method(IntegrationMethod method) { method_ = method; }
   void set_restore(bool restore) { restore_ = restore; }
   void reset() { this->publish_and_save_(0.0f); }
+  void set_value(float value) { this->publish_and_save_(value); }
 
  protected:
   void process_sensor_value_(float value);
@@ -54,32 +55,24 @@ class IntegrationSensor : public sensor::Sensor, public Component {
   void publish_and_save_(double result) {
     this->result_ = result;
     this->publish_state(result);
+#ifdef USE_INTEGRATION_PREFERENCES
     if (this->restore_) {
       float result_f = result;
       this->pref_.save(&result_f);
     }
+#endif
   }
 
-  sensor::Sensor *sensor_;
   IntegrationSensorTime time_;
   IntegrationMethod method_;
   bool restore_;
+#ifdef USE_INTEGRATION_PREFERENCES
   ESPPreferenceObject pref_;
+#endif
 
   uint32_t last_update_;
   double result_{0.0f};
   float last_value_{0.0f};
 };
 
-template<typename... Ts> class ResetAction : public Action<Ts...> {
- public:
-  explicit ResetAction(IntegrationSensor *parent) : parent_(parent) {}
-
-  void play(Ts... x) override { this->parent_->reset(); }
-
- protected:
-  IntegrationSensor *parent_;
-};
-
-}  // namespace integration
-}  // namespace esphome
+}  // namespace esphome::integration

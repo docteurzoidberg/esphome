@@ -1,58 +1,66 @@
 #include "mqtt_fan.h"
 #include "esphome/core/log.h"
+#include "esphome/core/progmem.h"
 
 #include "mqtt_const.h"
 
 #ifdef USE_MQTT
 #ifdef USE_FAN
 
-namespace esphome {
-namespace mqtt {
+namespace esphome::mqtt {
 
-static const char *const TAG = "mqtt.fan";
+ESPHOME_LOG_TAG(TAG, "mqtt.fan");
 
 using namespace esphome::fan;
+
+static ProgmemStr fan_direction_to_mqtt_str(FanDirection direction) {
+  return direction == FanDirection::FORWARD ? ESPHOME_F("forward") : ESPHOME_F("reverse");
+}
+
+static ProgmemStr fan_oscillation_to_mqtt_str(bool oscillating) {
+  return oscillating ? ESPHOME_F("oscillate_on") : ESPHOME_F("oscillate_off");
+}
 
 MQTTFanComponent::MQTTFanComponent(Fan *state) : state_(state) {}
 
 Fan *MQTTFanComponent::get_state() const { return this->state_; }
-std::string MQTTFanComponent::component_type() const { return "fan"; }
+MQTT_COMPONENT_TYPE(MQTTFanComponent, "fan")
 const EntityBase *MQTTFanComponent::get_entity() const { return this->state_; }
 
 void MQTTFanComponent::setup() {
-  this->subscribe(this->get_command_topic_(), [this](const std::string &topic, const std::string &payload) {
+  this->subscribe(this->command_topic_source_(), [this](StringRef topic, StringRef payload) {
     auto val = parse_on_off(payload.c_str());
     switch (val) {
       case PARSE_ON:
-        ESP_LOGD(TAG, "'%s' Turning Fan ON.", this->friendly_name().c_str());
+        ESP_LOGD(TAG, "'%s' Turning Fan ON.", LOG_STR_ARG(this->log_name_()));
         this->state_->turn_on().perform();
         break;
       case PARSE_OFF:
-        ESP_LOGD(TAG, "'%s' Turning Fan OFF.", this->friendly_name().c_str());
+        ESP_LOGD(TAG, "'%s' Turning Fan OFF.", LOG_STR_ARG(this->log_name_()));
         this->state_->turn_off().perform();
         break;
       case PARSE_TOGGLE:
-        ESP_LOGD(TAG, "'%s' Toggling Fan.", this->friendly_name().c_str());
+        ESP_LOGD(TAG, "'%s' Toggling Fan.", LOG_STR_ARG(this->log_name_()));
         this->state_->toggle().perform();
         break;
       case PARSE_NONE:
       default:
         ESP_LOGW(TAG, "Unknown state payload %s", payload.c_str());
-        this->status_momentary_warning("state", 5000);
+        this->status_momentary_warning(5000);
         break;
     }
   });
 
   if (this->state_->get_traits().supports_direction()) {
-    this->subscribe(this->get_direction_command_topic(), [this](const std::string &topic, const std::string &payload) {
+    this->subscribe(this->get_direction_command_topic_source(), [this](StringRef topic, StringRef payload) {
       auto val = parse_on_off(payload.c_str(), "forward", "reverse");
       switch (val) {
         case PARSE_ON:
-          ESP_LOGD(TAG, "'%s': Setting direction FORWARD", this->friendly_name().c_str());
+          ESP_LOGD(TAG, "'%s': Setting direction FORWARD", LOG_STR_ARG(this->log_name_()));
           this->state_->make_call().set_direction(fan::FanDirection::FORWARD).perform();
           break;
         case PARSE_OFF:
-          ESP_LOGD(TAG, "'%s': Setting direction REVERSE", this->friendly_name().c_str());
+          ESP_LOGD(TAG, "'%s': Setting direction REVERSE", LOG_STR_ARG(this->log_name_()));
           this->state_->make_call().set_direction(fan::FanDirection::REVERSE).perform();
           break;
         case PARSE_TOGGLE:
@@ -63,62 +71,49 @@ void MQTTFanComponent::setup() {
           break;
         case PARSE_NONE:
           ESP_LOGW(TAG, "Unknown direction Payload %s", payload.c_str());
-          this->status_momentary_warning("direction", 5000);
+          this->status_momentary_warning(5000);
           break;
       }
     });
   }
 
   if (this->state_->get_traits().supports_oscillation()) {
-    this->subscribe(this->get_oscillation_command_topic(),
-                    [this](const std::string &topic, const std::string &payload) {
-                      auto val = parse_on_off(payload.c_str(), "oscillate_on", "oscillate_off");
-                      switch (val) {
-                        case PARSE_ON:
-                          ESP_LOGD(TAG, "'%s': Setting oscillating ON", this->friendly_name().c_str());
-                          this->state_->make_call().set_oscillating(true).perform();
-                          break;
-                        case PARSE_OFF:
-                          ESP_LOGD(TAG, "'%s': Setting oscillating OFF", this->friendly_name().c_str());
-                          this->state_->make_call().set_oscillating(false).perform();
-                          break;
-                        case PARSE_TOGGLE:
-                          this->state_->make_call().set_oscillating(!this->state_->oscillating).perform();
-                          break;
-                        case PARSE_NONE:
-                          ESP_LOGW(TAG, "Unknown Oscillation Payload %s", payload.c_str());
-                          this->status_momentary_warning("oscillation", 5000);
-                          break;
-                      }
-                    });
+    this->subscribe(this->get_oscillation_command_topic_source(), [this](StringRef topic, StringRef payload) {
+      auto call = this->state_->make_call();
+      if (!call.parse_oscillating(payload.c_str(), "oscillate_on", "oscillate_off")) {
+        ESP_LOGW(TAG, "Unknown Oscillation Payload %s", payload.c_str());
+        this->status_momentary_warning(5000);
+        return;
+      }
+      ESP_LOGD(TAG, "'%s': Setting oscillating %s", LOG_STR_ARG(this->log_name_()),
+               *call.get_oscillating() ? LOG_STR_LITERAL("ON") : LOG_STR_LITERAL("OFF"));
+      call.perform();
+    });
   }
 
   if (this->state_->get_traits().supports_speed()) {
-    this->subscribe(this->get_speed_level_command_topic(),
-                    [this](const std::string &topic, const std::string &payload) {
-                      optional<int> speed_level_opt = parse_number<int>(payload);
-                      if (speed_level_opt.has_value()) {
-                        const int speed_level = speed_level_opt.value();
-                        if (speed_level >= 0 && speed_level <= this->state_->get_traits().supported_speed_count()) {
-                          ESP_LOGD(TAG, "New speed level %d", speed_level);
-                          this->state_->make_call().set_speed(speed_level).perform();
-                        } else {
-                          ESP_LOGW(TAG, "Invalid speed level %d", speed_level);
-                          this->status_momentary_warning("speed", 5000);
-                        }
-                      } else {
-                        ESP_LOGW(TAG, "Invalid speed level %s (int expected)", payload.c_str());
-                        this->status_momentary_warning("speed", 5000);
-                      }
-                    });
+    this->subscribe(this->get_speed_level_command_topic_source(), [this](StringRef topic, StringRef payload) {
+      optional<int> speed_level_opt = parse_number<int>(payload.c_str());
+      if (speed_level_opt.has_value()) {
+        const int speed_level = speed_level_opt.value();
+        if (speed_level >= 0 && speed_level <= this->state_->get_traits().supported_speed_count()) {
+          ESP_LOGD(TAG, "New speed level %d", speed_level);
+          this->state_->make_call().set_speed(speed_level).perform();
+        } else {
+          ESP_LOGW(TAG, "Invalid speed level %d", speed_level);
+          this->status_momentary_warning(5000);
+        }
+      } else {
+        ESP_LOGW(TAG, "Invalid speed level %s (int expected)", payload.c_str());
+        this->status_momentary_warning(5000);
+      }
+    });
   }
 
-  auto f = std::bind(&MQTTFanComponent::publish_state, this);
-  this->state_->add_on_state_callback([this, f]() { this->defer("send", f); });
+  this->state_->add_on_state_callback([this]() { this->defer(SEND_DEFER_ID, [this]() { this->publish_state(); }); });
 }
 
 void MQTTFanComponent::dump_config() {
-  ESP_LOGCONFIG(TAG, "MQTT Fan '%s': ", this->state_->get_name().c_str());
   LOG_MQTT_COMPONENT(true, true);
   if (this->state_->get_traits().supports_direction()) {
     ESP_LOGCONFIG(TAG,
@@ -159,31 +154,31 @@ void MQTTFanComponent::send_discovery(JsonObject root, mqtt::SendDiscoveryConfig
   }
 }
 bool MQTTFanComponent::publish_state() {
+  char topic_buf[MQTT_DEFAULT_TOPIC_MAX_LEN];
   const char *state_s = this->state_->state ? "ON" : "OFF";
-  ESP_LOGD(TAG, "'%s' Sending state %s.", this->state_->get_name().c_str(), state_s);
-  this->publish(this->get_state_topic_(), state_s);
-  bool failed = false;
+  ESP_LOGD(TAG, "'%s' Sending state %s.", LOG_STR_ARG(this->state_->get_log_name()), state_s);
+  bool failed = !this->publish(this->get_state_topic_to_(topic_buf), state_s);
   if (this->state_->get_traits().supports_direction()) {
-    bool success = this->publish(this->get_direction_state_topic(),
-                                 this->state_->direction == fan::FanDirection::FORWARD ? "forward" : "reverse");
+    bool success = this->publish(this->get_direction_state_topic_to(topic_buf),
+                                 fan_direction_to_mqtt_str(this->state_->direction));
     failed = failed || !success;
   }
   if (this->state_->get_traits().supports_oscillation()) {
-    bool success = this->publish(this->get_oscillation_state_topic(),
-                                 this->state_->oscillating ? "oscillate_on" : "oscillate_off");
+    bool success = this->publish(this->get_oscillation_state_topic_to(topic_buf),
+                                 fan_oscillation_to_mqtt_str(this->state_->oscillating));
     failed = failed || !success;
   }
   auto traits = this->state_->get_traits();
   if (traits.supports_speed()) {
-    std::string payload = to_string(this->state_->speed);
-    bool success = this->publish(this->get_speed_level_state_topic(), payload);
+    char buf[12];
+    size_t len = buf_append_printf(buf, sizeof(buf), 0, "%d", this->state_->speed);
+    bool success = this->publish(this->get_speed_level_state_topic_to(topic_buf), buf, len);
     failed = failed || !success;
   }
   return !failed;
 }
 
-}  // namespace mqtt
-}  // namespace esphome
+}  // namespace esphome::mqtt
 
 #endif
 #endif  // USE_MQTT

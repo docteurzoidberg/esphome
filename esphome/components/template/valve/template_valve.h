@@ -2,32 +2,30 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/automation.h"
+#include "esphome/core/template_lambda.h"
 #include "esphome/components/valve/valve.h"
 
-namespace esphome {
-namespace template_ {
+namespace esphome::template_ {
 
-enum TemplateValveRestoreMode {
+enum TemplateValveRestoreMode : uint8_t {
   VALVE_NO_RESTORE,
   VALVE_RESTORE,
   VALVE_RESTORE_AND_CALL,
 };
 
-class TemplateValve : public valve::Valve, public Component {
+class TemplateValve final : public valve::Valve, public Component {
  public:
   TemplateValve();
 
-  void set_state_lambda(std::function<optional<float>()> &&f);
-  Trigger<> *get_open_trigger() const;
-  Trigger<> *get_close_trigger() const;
-  Trigger<> *get_stop_trigger() const;
-  Trigger<> *get_toggle_trigger() const;
-  Trigger<float> *get_position_trigger() const;
-  void set_optimistic(bool optimistic);
-  void set_assumed_state(bool assumed_state);
-  void set_has_stop(bool has_stop);
-  void set_has_position(bool has_position);
-  void set_has_toggle(bool has_toggle);
+  template<typename F> void set_state_lambda(F &&f) { this->state_f_.set(std::forward<F>(f)); }
+  void set_open_action(TriggerTarget<> target) { this->open_action_ = target; }
+  void set_close_action(TriggerTarget<> target) { this->close_action_ = target; }
+  void set_stop_action(TriggerTarget<> target) { this->stop_action_ = target; }
+  void set_toggle_action(TriggerTarget<> target) { this->toggle_action_ = target; }
+  void set_position_action(TriggerTarget<float> target) { this->position_action_ = target; }
+  void set_optimistic(bool optimistic) { this->optimistic_ = optimistic; }
+  void set_assumed_state(bool assumed_state) { this->assumed_state_ = assumed_state; }
+  void set_has_position(bool has_position) { this->has_position_ = has_position; }
   void set_restore_mode(TemplateValveRestoreMode restore_mode) { restore_mode_ = restore_mode; }
 
   void setup() override;
@@ -39,22 +37,19 @@ class TemplateValve : public valve::Valve, public Component {
  protected:
   void control(const valve::ValveCall &call) override;
   valve::ValveTraits get_traits() override;
-  void stop_prev_trigger_();
+  void run_command_(TriggerTarget<> action);
 
+  TemplateLambda<float> state_f_;
+  TriggerTarget<> open_action_;
+  TriggerTarget<> close_action_;
+  TriggerTarget<> stop_action_;
+  TriggerTarget<> toggle_action_;
+  TriggerTarget<> prev_command_action_;
+  TriggerTarget<float> position_action_;
   TemplateValveRestoreMode restore_mode_{VALVE_NO_RESTORE};
-  optional<std::function<optional<float>()>> state_f_;
   bool assumed_state_{false};
   bool optimistic_{false};
-  Trigger<> *open_trigger_;
-  Trigger<> *close_trigger_;
-  bool has_stop_{false};
-  bool has_toggle_{false};
-  Trigger<> *stop_trigger_;
-  Trigger<> *toggle_trigger_;
-  Trigger<> *prev_command_trigger_{nullptr};
-  Trigger<float> *position_trigger_;
   bool has_position_{false};
 };
 
-}  // namespace template_
-}  // namespace esphome
+}  // namespace esphome::template_

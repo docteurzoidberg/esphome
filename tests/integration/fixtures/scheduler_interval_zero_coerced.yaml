@@ -1,0 +1,38 @@
+esphome:
+  name: sched-interval-zero
+  on_boot:
+    priority: 600
+    then:
+      # A scheduler interval of 0ms is coerced to 1ms at registration with an
+      # ESP_LOGE, and fires at ~1kHz instead of spinning.
+      - lambda: |-
+          App.scheduler.set_interval(&id(fire_count), 0, []() {
+            id(fire_count) += 1;
+            if (id(fire_count) == 50) {
+              ESP_LOGI("test", "ZERO_INTERVAL_50_FIRES_REACHED");
+            }
+          });
+
+host:
+api:
+logger:
+  level: DEBUG
+
+globals:
+  - id: fire_count
+    type: int
+    initial_value: "0"
+  - id: poll_count
+    type: int
+    initial_value: "0"
+
+interval:
+  # The interval component polls from the loop deadline, which re-arms 0ms
+  # 1ms ahead so the loop still sleeps.
+  - interval: 0ms
+    then:
+      - lambda: |-
+          id(poll_count) += 1;
+          if (id(poll_count) == 50) {
+            ESP_LOGI("test", "ZERO_POLL_50_FIRES_REACHED");
+          }
